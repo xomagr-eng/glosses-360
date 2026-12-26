@@ -12,12 +12,14 @@ const L = () => LANGS[S.lang];
 const STAGES = [{ t: 'Θεμέλια', lv: 'A1 και A2', U: UNITS, G: EL, s: 'Από το μηδέν: ήχοι, βασικές λέξεις, φράσεις επιβίωσης.' }, { t: 'Γέφυρα', lv: 'B1', U: UNITS_MID, G: EL_MID, s: 'Φράσεις-καλούπια με τα πιο συχνά ρήματα. Αλλάζετε μία λέξη και έχετε νέα πρόταση.' }, { t: 'Πάνω από Lower', lv: 'B2 και πάνω', U: UNITS2, G: EL2, s: 'Επιχειρήματα, επίσημα κείμενα, υποθέσεις, ιδιωματισμοί.' }, { t: 'Proficiency', lv: 'C2', U: UNITS_EN, G: EL_EN, s: 'Ακριβές λεξιλόγιο, συνδυασμοί λέξεων, ιδιωματισμοί.' }];
 const stg = u => Math.floor(u / 100), Un = u => STAGES[stg(u)] && STAGES[stg(u)].U[u % 100], Gr = u => STAGES[stg(u)].G[u % 100];
 const rawRow = (u, id) => [() => LANGS[id].units, () => MID[id], () => ADV[id].units, () => RAW_EN][stg(u)]()[u % 100];
-const stagesOf = id => id === 'en' ? [3] : [0, 1, 2];
+const stagesOf = id => id === 'en' ? [0, 1, 2, 3] : [0, 1, 2];
 const unitsIn = s => (s === 0 ? PATHS[S.path][1] : STAGES[s].U.map((_, i) => i)).map(i => s * 100 + i);
 const order = () => stagesOf(S.lang).flatMap(unitsIn);
 const totalParts = id => stagesOf(id).reduce((n, s) => n + STAGES[s].U.length * 3, 0);
-const inLang = l => (l || L()).el.replace(' Proficiency', '').toLowerCase();
+const inLang = l => (l || L()).el.toLowerCase();
 const P = id => S.P[id || S.lang] || (S.P[id || S.lang] = { parts: {}, tests: {}, srs: {} });
+/* τα Αγγλικά ήταν παλιά μόνο Proficiency: όποιος τα είχε αρχίσει συνεχίζει από εκεί */
+const fixEn = () => { const p = S.P.en; if (p && p.from == null && [...Object.keys(p.parts), ...Object.keys(p.tests), ...Object.keys(p.srs)].some(k => parseInt(k) >= 300)) p.from = 3; }; fixEn();
 const today = () => { const d = new Date(); return Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5); };
 const shuf = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0;[a[i], a[j]] = [a[j], a[i]]; } return a; };
 let tt; function toast(m) { const t = $('#toast'); t.textContent = m; t.className = 'on'; clearTimeout(tt); tt = setTimeout(() => t.className = '', 4200); }
@@ -43,13 +45,14 @@ function parse(raw, id) {
 const item = (u, n, id) => parse(rawRow(u, id || S.lang)[n], id || S.lang);
 const exs = o => o.x ? `<span class="exs" lang="en">${esc(o.x).replace(/\{(.+?)\}/g, '<b>$1</b>')}</span>` : '';
 const htmlLang = id => ({ no: 'nb', zh: 'zh-Hans' })[id] || id;
-const tl = (o, id, forceRo) => `<span class="tl" lang="${htmlLang(id || S.lang)}">${esc(o.d)}${o.r && (S.ro || forceRo) ? `<span class="ro" lang="und">${esc(o.r)}</span>` : ''}</span>`;
+const la = id => `lang="${htmlLang(id)}"${LANGS[id].rtl ? ' dir="rtl"' : ''}`;
+const tl = (o, id, forceRo) => `<span class="tl" ${la(id || S.lang)}>${esc(o.d)}${o.r && (S.ro || forceRo) ? `<span class="ro" lang="und" dir="ltr">${esc(o.r)}</span>` : ''}</span>`;
 function norm(s) {
   return s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ø/g, 'o').replace(/æ/g, 'ae').replace(/œ/g, 'oe').replace(/ð/g, 'd').replace(/þ/g, 'th').replace(/ß/g, 'ss')
-    .replace(/[’'`´]/g, '').replace(/[^\p{L}\p{N}\u3099\u309a\u30fc]+/gu, '');
+    .replace(/[ʿʾ\u0640\u064b-\u0655\u0670\u093c\u09bc]/g, '').replace(/[’'`´]/g, '').replace(/[^\p{L}\p{N}\p{M}\u30fc]+/gu, '');
 }
 const soft = s => norm(s).replace(/ou/g, 'o').replace(/([aeiou])\1/g, '$1');
-const strict = s => s.toLowerCase().normalize('NFC').replace(/[’`´]/g, "'").replace(/[.,!?¿¡;:…。、?!]/g, '').replace(/\s+/g, ' ').trim();
+const strict = s => s.toLowerCase().normalize('NFC').replace(/[’`´]/g, "'").replace(/[.,!?¿¡;:…。、?!؟،।]/g, '').replace(/\s+/g, ' ').trim();
 
 /* ---------- ήχος ---------- */
 let voices = [];
@@ -117,8 +120,8 @@ const BOX = [1, 3, 7, 14, 30, 60, 120];
 function grade(k, g) { const c = P().srs[k] || { b: 0 }; c.b = g === 0 ? 0 : g === 1 ? c.b : Math.min(c.b + 1, BOX.length - 1); c.d = today() + (g === 0 ? 0 : BOX[c.b]); P().srs[k] = c; }
 
 /* ---------- σελίδες ---------- */
-const NAV = [['home', 'Μαθήματα', 'book'], ['review', 'Επανάληψη', 'rep'], ['dialogs', 'Διάλογοι', 'chat'], ['exam', 'Εξετάσεις', 'prog'], ['phrases', 'Φράσεις', 'list'], ['more', 'Άλλα', 'more', 'narrow'], ['texts', 'Κείμενα', 'book', 'wide'], ['grammar', 'Γραμματική', 'gram', 'wide'], ['sounds', 'Προφορά και γραφή', 'snd', 'wide'], ['compare', 'Σύγκριση', 'cmp', 'wide'], ['progress', 'Πρόοδος', 'prog', 'wide'], ['langs', 'Γλώσσες', 'globe', 'wide'], ['settings', 'Ρυθμίσεις', 'set', 'wide']];
-const navItems = () => NAV.filter(([h]) => S.lang === 'en' ? h !== 'dialogs' && h !== 'texts' : h !== 'exam');
+const NAV = [['home', 'Μαθήματα', 'book'], ['review', 'Επανάληψη', 'rep'], ['dialogs', 'Διάλογοι', 'chat'], ['exam', 'Εξετάσεις C2', 'prog', 'wide'], ['phrases', 'Φράσεις', 'list'], ['more', 'Άλλα', 'more', 'narrow'], ['texts', 'Κείμενα', 'book', 'wide'], ['grammar', 'Γραμματική', 'gram', 'wide'], ['sounds', 'Προφορά και γραφή', 'snd', 'wide'], ['compare', 'Σύγκριση', 'cmp', 'wide'], ['progress', 'Πρόοδος', 'prog', 'wide'], ['langs', 'Γλώσσες', 'globe', 'wide'], ['settings', 'Ρυθμίσεις', 'set', 'wide']];
+const navItems = () => NAV.filter(([h]) => S.lang === 'en' || h !== 'exam');
 const route = () => location.hash.replace(/^#\/?/, '').split('/');
 const go = h => { if (location.hash === '#/' + h) render(); else location.hash = '/' + h; };
 function nav(r) {
@@ -137,38 +140,39 @@ const paceSel = () => `<select id="pace" data-set="pace">${[[2, '2 μέρη τη
 const textList = () => `<ol class="toc">${TEXTS.map((d, n) => `<li><button data-go="texts/${n}"><span class="num">${n + 1}</span><span><h3>${d.t}</h3><span class="mut sm">${d.s}</span></span><span class="mut sm">${P().tx && P().tx[n] != null ? P().tx[n] + '%' : ''}</span></button></li>`).join('')}</ol>`;
 const PAGES = {
   langs() {
-    const G = [['romance', 'Λατινογενείς', 'Συγγενικές μεταξύ τους: η πρώτη θέλει χρόνο, η δεύτερη έρχεται πιο γρήγορα.'], ['nordic', 'Σκανδιναβικές και βόρειες', '«Σκανδιναβικά» δεν είναι μία γλώσσα: είναι σουηδικά, νορβηγικά και δανικά, που αλληλοκατανοούνται αρκετά. Τα ισλανδικά είναι μακρινός τους συγγενής και τα φινλανδικά ανήκουν σε άλλη οικογένεια.'], ['other', 'Κεντρική Ευρώπη, Ρωσία, Ασία', 'Τα «ελβετικά» εδώ είναι τα ελβετικά γερμανικά της Ζυρίχης.'], ['adv', 'Για προχωρημένους', 'Αγγλικά για όσους έχουν ήδη Lower και στοχεύουν σε Proficiency.']];
+    const G = [['germanic', 'Αγγλικά και γερμανικά', 'Τα αγγλικά φτάνουν ως Proficiency. Τα «ελβετικά» εδώ είναι τα ελβετικά γερμανικά της Ζυρίχης.'], ['romance', 'Λατινογενείς', 'Συγγενικές μεταξύ τους: η πρώτη θέλει χρόνο, η δεύτερη έρχεται πιο γρήγορα.'], ['nordic', 'Σκανδιναβικές και βόρειες', '«Σκανδιναβικά» δεν είναι μία γλώσσα: είναι σουηδικά, νορβηγικά και δανικά, που αλληλοκατανοούνται αρκετά. Τα ισλανδικά είναι μακρινός τους συγγενής και τα φινλανδικά ανήκουν σε άλλη οικογένεια.'], ['east', 'Ανατολική Ευρώπη', 'Η πιο διαδεδομένη σλαβική γλώσσα.'], ['asia', 'Ασία', 'Οι μεγάλες γλώσσες της Κίνας, της Ινδίας, του Μπανγκλαντές, της Ινδονησίας και της Ιαπωνίας.'], ['africa', 'Αφρική και Μέση Ανατολή', 'Αραβικά για τον βορρά, σουαχίλι για την ανατολική Αφρική.']];
     return `<h1>${S.lang ? 'Γλώσσες' : 'Ποια γλώσσα θέλετε να μάθετε;'}</h1><p class="mut" style="margin:8px 0 26px;max-width:62ch">Μπορείτε να αλλάζετε όποτε θέλετε. Κάθε γλώσσα κρατά τη δική της πρόοδο και πάει από το μηδέν ως πάνω από Lower.</p>` +
-      G.map(([g, t, s]) => `<h2>${t}</h2><p class="mut sm" style="max-width:70ch">${s}</p><div class="lgrid">${Object.values(LANGS).filter(l => l.grp === g).map(l => `<button class="lang ${l.id === S.lang ? 'on' : ''}" data-lang="${l.id}"><span class="tl nat" lang="${htmlLang(l.id)}">${l.nat}</span><b>${l.el}</b><span class="mut">${l.id === 'en' ? 'Επίπεδο C2' : `Δυσκολία ${l.diff} στα 5`}${pct(l.id) ? `, έχετε κάνει ${pct(l.id)}%` : ''}</span></button>`).join('')}</div>`).join('') +
-      '<p class="mut sm">Η δυσκολία είναι δική μας εκτίμηση για κάποιον που μιλάει ελληνικά.</p>';
+      G.map(([g, t, s]) => `<h2>${t}</h2><p class="mut sm" style="max-width:70ch">${s}</p><div class="lgrid">${Object.values(LANGS).filter(l => l.grp === g).sort((a, b) => (a.id === 'gsw') - (b.id === 'gsw')).map(l => `<button class="lang ${l.id === S.lang ? 'on' : ''}" data-lang="${l.id}"><span class="tl nat" ${la(l.id)}>${l.nat}</span><b>${l.el}</b><span class="mut">${`Δυσκολία ${l.diff} στα 5${l.id === 'en' ? ', ως Proficiency' : ''}`}${pct(l.id) ? `, έχετε κάνει ${pct(l.id)}%` : ''}</span></button>`).join('')}</div>`).join('') +
+      `<h2>Ανά ήπειρο</h2><p class="mut sm" style="max-width:70ch">Με ποια γλώσσα συνεννοείστε με τους περισσότερους ανθρώπους.</p><div class="cont">${[['Ευρώπη', 'en', 'de', 'fr', 'ru'], ['Ασία', 'zh', 'hi', 'id', 'bn', 'ar'], ['Αφρική', 'ar', 'sw', 'fr', 'en'], ['Βόρεια Αμερική', 'en', 'es', 'fr'], ['Νότια Αμερική', 'es', 'pt'], ['Ωκεανία', 'en']].map(([t, ...x]) => `<div><b>${t}</b><span>${x.map(i => `<button data-lang="${i}">${LANGS[i].el}</button>`).join('')}</span></div>`).join('')}</div>` +
+      '<p class="mut sm" style="margin-top:18px">Η δυσκολία είναι δική μας εκτίμηση για κάποιον που μιλάει ελληνικά.</p>';
   },
   start() {
-    if (S.lang === 'en') return PAGES.home();
+    const en = S.lang === 'en';
     return `<h1>${L().el}: από πού ξεκινάτε;</h1><p class="mut" style="margin:8px 0 18px;max-width:62ch">Αν ξέρετε ήδη μέρος της ύλης, μην τη διαβάσετε ξανά. Σε κάθε ενότητα υπάρχει τεστ: με 90% και πάνω θεωρείται ολοκληρωμένη.</p>
-      <div class="lgrid">${[['Από το μηδέν', 'Δεν ξέρω τη γλώσσα καθόλου.'], ['Ξέρω τα βασικά', 'Συστήνομαι, παραγγέλνω, ρωτάω τον δρόμο.'], ['Συνεννοούμαι ήδη', 'Θέλω κατευθείαν ύλη πάνω από Lower.']].map(([t, d], n) => `<button class="lang" data-from="${n}"><b style="font-size:20px">${t}</b><span class="mut">${d}</span><span>Στάδιο ${n + 1}: ${STAGES[n].t}</span></button>`).join('')}</div>
+      <div class="lgrid">${[['Από το μηδέν', 'Δεν ξέρω τη γλώσσα καθόλου.'], ['Ξέρω τα βασικά', 'Συστήνομαι, παραγγέλνω, ρωτάω τον δρόμο.'], ['Συνεννοούμαι ήδη', en ? 'Θέλω ύλη για Lower και πάνω.' : 'Θέλω κατευθείαν ύλη πάνω από Lower.'], ...(en ? [['Έχω ήδη Lower ή Advanced', 'Θέλω Proficiency.']] : [])].map(([t, d], n) => `<button class="lang" data-from="${n}"><b style="font-size:20px">${t}</b><span class="mut">${d}</span><span>Στάδιο ${n + 1}: ${STAGES[n].t}</span></button>`).join('')}</div>
       <div class="set"><label for="pace"><b>Πόσο γρήγορα θέλετε να πάτε;</b> Κάθε μέρος θέλει περίπου 5 λεπτά.</label>${paceSel()}</div>
-      <p class="mut sm" style="max-width:70ch;margin-top:14px"><b>Τι να περιμένετε.</b> Η εφαρμογή δίνει τον κορμό: 480 λέξεις και φράσεις, κείμενα και γραμματική. Για πραγματικό επίπεδο Lower υπολογίζονται συνήθως 500 με 600 ώρες επαφής με τη γλώσσα, και πολύ περισσότερες στα κινεζικά και στα ιαπωνικά. Όσο προχωράτε, προσθέστε σειρές, ραδιόφωνο και κουβέντα με ανθρώπους.</p>`;
+      <p class="mut sm" style="max-width:70ch;margin-top:14px"><b>Τι να περιμένετε.</b> Η εφαρμογή δίνει τον κορμό: ${en ? 672 : 480} λέξεις και φράσεις, κείμενα και γραμματική. Για πραγματικό επίπεδο Lower υπολογίζονται συνήθως 500 με 600 ώρες επαφής με τη γλώσσα, και πολύ περισσότερες στα κινεζικά, στα ιαπωνικά και στα αραβικά. Όσο προχωράτε, προσθέστε σειρές, ραδιόφωνο και κουβέντα με ανθρώπους.</p>`;
   },
   home(v) {
     const l = L(), nx = nextStep(), d = due().length, st = streak(), en = l.id === 'en', sts = stagesOf(l.id), done = S.pd[today()] || 0, rem = left(), days = Math.ceil(rem / S.pace);
     let view = v != null && v !== '' && sts.includes(+v) ? +v : nx ? stg(nx[0]) : sts[sts.length - 1]; const Q = STAGES[view];
-    return `<section class="hero"><div><div class="tl big" lang="${htmlLang(l.id)}">${l.nat}</div><p class="mut">${l.el}. ${l.where}.</p></div>
+    return `<section class="hero"><div><div class="tl big" ${la(l.id)}>${l.nat}</div><p class="mut">${l.el}. ${l.where}.</p></div>
       <p class="note">${l.note}</p>
       <div class="row">${nx ? `<button class="btn" data-ses="part/${nx[0]}/${nx[1]}">${Object.keys(P().parts).length ? 'Συνέχεια' : 'Ξεκινήστε'}: ${Un(nx[0]).t}, μέρος ${nx[1] + 1}</button>` : '<b>Ολοκληρώσατε όλα τα μέρη. Κρατήστε τα ζωντανά με την επανάληψη.</b>'}
-      ${d ? `<button class="btn g" data-ses="review">Επανάληψη: ${d}</button>` : ''}${en ? '<button class="btn g" data-go="exam">Ασκήσεις εξετάσεων</button>' : ''}</div>
+      ${d ? `<button class="btn g" data-ses="review">Επανάληψη: ${d}</button>` : ''}${en && (view === 3 || P().from === 3) ? '<button class="btn g" data-go="exam">Ασκήσεις εξετάσεων</button>' : ''}</div>
       <div class="facts"><span>Σήμερα <b>${done}</b> από ${S.pace} μέρη</span><span>Συνεχόμενες ημέρες <b>${st}</b></span><span>Ύλη <b>${pct(l.id)}%</b></span>${rem ? `<span>Με αυτόν τον ρυθμό τελειώνετε την ύλη σε <b>${days}</b> ${days === 1 ? 'ημέρα' : 'ημέρες'}</span>` : ''}</div>
       <div class="bar" role="progressbar" aria-label="Στόχος ημέρας" aria-valuenow="${Math.min(100, Math.round(done / S.pace * 100))}"><i style="width:${Math.min(100, done / S.pace * 100)}%"></i></div></section>
-      ${en ? '' : `<div class="stages">${sts.map(x => { const us = unitsIn(x), c = us.reduce((n, u) => n + doneParts(u), 0); return `<button class="${x === view ? 'on' : ''}" data-go="home/${x}"><b>${x + 1}. ${STAGES[x].t}</b><span>${STAGES[x].lv}</span><span class="bar"><i style="width:${c / us.length / 3 * 100}%"></i></span></button>`; }).join('')}</div>`}
+      ${`<div class="stages ${en ? 'four' : ''}">${sts.map(x => { const us = unitsIn(x), c = us.reduce((n, u) => n + doneParts(u), 0); return `<button class="${x === view ? 'on' : ''}" data-go="home/${x}"><b>${x + 1}. ${STAGES[x].t}</b><span>${STAGES[x].lv}</span><span class="bar"><i style="width:${c / us.length / 3 * 100}%"></i></span></button>`; }).join('')}</div>`}
       <h2>${Q.t}</h2><p class="mut" style="max-width:62ch">${Q.s}${view === 0 ? ` Σειρά για: ${PATHS[S.path][0].toLowerCase()}, αλλάζει από τις ρυθμίσεις.` : ''}</p>
-      ${!en && view !== (P().from || 0) && nx && stg(nx[0]) !== view ? `<p style="margin-top:10px"><button class="btn g" data-from="${view}">Συνεχίζω από αυτό το στάδιο</button></p>` : ''}
+      ${view !== (P().from || 0) && nx && stg(nx[0]) !== view ? `<p style="margin-top:10px"><button class="btn g" data-from="${view}">Συνεχίζω από αυτό το στάδιο</button></p>` : ''}
       <ol class="toc">${unitsIn(view).map((u, i) => { const c = doneParts(u), ts = P().tests[u]; return `<li class="${nx && nx[0] === u ? 'next' : ''}"><button data-go="unit/${u}"><span class="num">${i + 1}</span><span><h3>${Un(u).t}</h3><span class="mut sm">${Un(u).s}</span></span><span class="dots" aria-label="${c} από 3 μέρη">${ts != null ? `τεστ ${ts}%` : ''}${[0, 1, 2].map(p => `<i class="${P().parts[u + '-' + p] ? 'on' : ''}"></i>`).join('')}</span></button></li>`; }).join('')}</ol>
       ${view === 2 ? `<h2 style="margin-top:28px">Κείμενα</h2>${textList()}` : ''}`;
   },
   texts(i) {
-    if (i == null || !TEXTS[i] || S.lang === 'en') return `<h1>Κείμενα</h1><p class="mut" style="margin:8px 0;max-width:62ch">Διαβάστε πρώτα χωρίς μετάφραση. Μετά πατήστε όποια πρόταση σας δυσκόλεψε και απαντήστε στις ερωτήσεις.</p>${textList()}`;
+    if (i == null || !TEXTS[i]) return `<h1>Κείμενα</h1><p class="mut" style="margin:8px 0;max-width:62ch">Διαβάστε πρώτα χωρίς μετάφραση. Μετά πατήστε όποια πρόταση σας δυσκόλεψε και απαντήστε στις ερωτήσεις.</p>${textList()}`;
     const T = TEXTS[i];
     return `<button class="mut sm" data-go="texts" style="min-height:40px">← Κείμενα</button><h1>${T.t}</h1><p class="mut">${T.s}</p><div class="tabs"><button data-dplay="${i}" data-src="t">Ακούστε όλο</button><button data-hide="el">Δείξε ή κρύψε τη μετάφραση</button><button data-ses="text/${i}">Ερωτήσεις</button></div>
-      <div class="dlg">${ADV[S.lang].texts[i].map((x, n) => `<div class="ln txt">${say(x)}<div><div class="w"><span class="tl" lang="${htmlLang(S.lang)}">${esc(x)}</span></div><div class="mut e hid">${esc(TEXTS_EL[i][n])}</div></div></div>`).join('')}</div><p class="mut sm">Πατήστε πάνω στη θολή γραμμή για να δείτε μόνο εκείνη τη μετάφραση.</p>`;
+      <div class="dlg">${ADV[S.lang].texts[i].map((x, n) => `<div class="ln txt">${say(x)}<div><div class="w"><span class="tl" ${la(S.lang)}>${esc(x)}</span></div><div class="mut e hid">${esc(TEXTS_EL[i][n])}</div></div></div>`).join('')}</div><p class="mut sm">Πατήστε πάνω στη θολή γραμμή για να δείτε μόνο εκείνη τη μετάφραση.</p>`;
   },
   exam() {
     if (S.lang !== 'en') return PAGES.home(); const E = P().ex || {};
@@ -189,7 +193,6 @@ const PAGES = {
       (d ? `<p style="font-size:20px;margin-bottom:16px">Σήμερα σας περιμένουν <b>${d}</b> από τις ${all} λέξεις και φράσεις σας.</p><button class="btn" data-ses="review">Αρχή επανάληψης</button>` : all ? `<p>Για σήμερα τελειώσατε. Έχετε ${all} λέξεις και φράσεις στη μνήμη.</p><p style="margin-top:14px"><button class="btn g" data-ses="extra">Έξτρα εξάσκηση</button></p>` : `<p>Δεν υπάρχει κάτι ακόμη. Κάντε ένα πρώτο μέρος και από αύριο θα το βρείτε εδώ.</p><p style="margin-top:14px"><button class="btn" data-go="home">Στα μαθήματα</button></p>`);
   },
   dialogs(i) {
-    if (S.lang === 'en') return PAGES.home();
     if (i == null) return `<h1>Διάλογοι</h1><p class="mut" style="margin:8px 0">Ακούστε τους ολόκληρους, και μετά παίξτε εσείς τον έναν ρόλο.</p><ol class="toc">${DIALOGS.map((d, n) => `<li><button data-go="dialogs/${n}"><span class="num">${n + 1}</span><span><h3>${d.t}</h3><span class="mut sm">${d.s}</span></span><span></span></button></li>`).join('')}</ol>`;
     i = +i; const D = DIALOGS[i]; if (!D) return PAGES.dialogs();
     return `<button class="mut sm" data-go="dialogs" style="min-height:40px">← Διάλογοι</button><h1>${D.t}</h1><p class="mut">${D.a} και ${D.b}. ${D.s}.</p>
@@ -202,19 +205,19 @@ const PAGES = {
   },
   grammar() {
     const sec = g => g.map(([t, b, ex]) => `<section class="gr"><h2>${t}</h2><p>${esc(b)}</p>${ex.map(([x, e]) => { const o = parse(x, S.lang); return `<div class="ex">${say(o.t)}<div>${tl(o)}<span class="mut">${esc(e)}</span></div></div>`; }).join('')}</section>`).join('');
-    return `<h1>Γραμματική</h1><p class="mut" style="margin-top:8px;max-width:62ch">Μόνο τα σημεία που αλλάζουν τον τρόπο που σκέφτεστε, σε σύγκριση με τα ελληνικά.</p>` + (S.lang === 'en' ? sec(L().g) : `<p class="sm mut" style="margin-top:20px">Στάδια 1 και 2</p>${sec(L().g)}<p class="sm mut" style="margin-top:30px">Στάδιο 3, πάνω από Lower</p>${sec(ADV[S.lang].g)}`);
+    return `<h1>Γραμματική</h1><p class="mut" style="margin-top:8px;max-width:62ch">Μόνο τα σημεία που αλλάζουν τον τρόπο που σκέφτεστε, σε σύγκριση με τα ελληνικά.</p>` + `<p class="sm mut" style="margin-top:20px">Στάδια 1 και 2</p>${sec(L().g)}<p class="sm mut" style="margin-top:30px">Στάδιο 3, πάνω από Lower</p>${sec(ADV[S.lang].g)}${L().g3 ? `<p class="sm mut" style="margin-top:30px">Στάδιο 4, Proficiency</p>${sec(L().g3)}` : ''}`;
   },
   sounds(k) {
     const s = L().script; let h = `<h1>Προφορά και γραφή</h1>`;
     if (s) h += { kana: () => { const kt = k === 'k'; return `<h2 style="margin-top:20px">${kt ? 'Katakana' : 'Hiragana'}</h2><div class="tabs"><button class="${kt ? '' : 'on'}" data-go="sounds">Hiragana</button><button class="${kt ? 'on' : ''}" data-go="sounds/k">Katakana</button><button data-ses="chars/${kt ? 'k' : 'h'}">Εξάσκηση</button></div><div class="kana">${KANA.flatMap(r => r.map(c => c ? `<button data-say="${kt ? kata(c[0]) : c[0]}" data-id="ja"><span lang="ja">${kt ? kata(c[0]) : c[0]}</span><small>${c[1]}</small></button>` : '<span></span>')).join('')}</div><p class="mut sm">Δύο μικρές γραμμές πάνω δεξιά κάνουν τον ήχο ηχηρό: か ka, が ga. Ο μικρός κύκλος δίνει p: は ha, ぱ pa.</p>`; },
       cyr: () => `<h2 style="margin-top:20px">Το αλφάβητο</h2><div class="tabs"><button data-ses="chars/r">Εξάσκηση</button></div><div class="kana c">${AZ.map(([c, g]) => `<button data-say="${c}" data-id="ru">${c.toUpperCase()} ${c}<small>${g}</small></button>`).join('')}</div>`,
-      han: () => `<h2 style="margin-top:20px">Πρώτοι χαρακτήρες</h2><p class="mut sm">24 απλοί χαρακτήρες που ξαναβρίσκετε μέσα σε εκατοντάδες άλλους.</p><div class="tabs"><button data-ses="chars/z">Εξάσκηση</button></div><div class="kana c">${L().chars.map(([c, r, g]) => `<button data-say="${c}" data-id="zh"><span lang="zh-Hans">${c}</span><small>${r}</small><small>${g}</small></button>`).join('')}</div>` }[s]();
-    return h + `<h2 style="margin-top:26px">Ήχοι που θέλουν προσοχή</h2><ul class="items">${L().snd.map(([a, b, x, e]) => { const o = parse(x, S.lang); return `<li>${say(o.t)}<div><b>${a}</b>: ${b}<div class="row" style="gap:4px 12px">${tl(o)}<span class="mut">${e}</span></div></div></li>`; }).join('')}</ul>`;
+      han: () => `<h2 style="margin-top:20px">Πρώτοι χαρακτήρες</h2><p class="mut sm">24 απλοί χαρακτήρες που ξαναβρίσκετε μέσα σε εκατοντάδες άλλους.</p><div class="tabs"><button data-ses="chars/z">Εξάσκηση</button></div><div class="kana c">${L().chars.map(([c, r, g]) => `<button data-say="${c}" data-id="zh"><span lang="zh-Hans">${c}</span><small>${r}</small><small>${g}</small></button>`).join('')}</div>`, abc: () => `<h2 style="margin-top:20px">Το αλφάβητο</h2><p class="mut sm" style="max-width:70ch">${L().charNote}</p><div class="tabs"><button data-ses="chars/x">Εξάσκηση</button></div><div class="kana c" ${L().rtl ? 'dir="rtl"' : ''}>${L().chars.map(([c, g]) => `<button data-say="${c}" data-id="${S.lang}"><span ${la(S.lang)}>${c}</span><small dir="ltr">${g}</small></button>`).join('')}</div>` }[['arab', 'deva', 'beng'].includes(s) ? 'abc' : s]();
+    return h + `<h2 style="margin-top:26px">Ήχοι που θέλουν προσοχή</h2><ul class="items">${[...L().snd, ...(L().snd3 || [])].map(([a, b, x, e]) => { const o = parse(x, S.lang); return `<li>${say(o.t)}<div><b>${a}</b>: ${b}<div class="row" style="gap:4px 12px">${tl(o)}<span class="mut">${e}</span></div></div></li>`; }).join('')}</ul>`;
   },
   compare(u) {
-    u = +u || 0; if (!Un(u) || stg(u) > 2) u = 0; const ids = S.cmp.filter(x => LANGS[x] && x !== 'en');
+    u = +u || 0; if (!Un(u) || stg(u) > 2) u = 0; const ids = S.cmp.filter(x => LANGS[x]);
     return `<h1>Σύγκριση γλωσσών</h1><p class="mut" style="margin:8px 0 4px;max-width:62ch">Βάλτε δίπλα δίπλα όσες θέλετε. Στις σκανδιναβικές και στις λατινογενείς φαίνεται αμέσως πόσα μοιράζονται.</p>
-      <div class="tabs">${Object.values(LANGS).filter(l => l.id !== 'en').map(l => `<button class="${ids.includes(l.id) ? 'on' : ''}" aria-pressed="${ids.includes(l.id)}" data-cmp="${l.id}">${l.el}</button>`).join('')}</div>
+      <div class="tabs">${Object.values(LANGS).map(l => `<button class="${ids.includes(l.id) ? 'on' : ''}" aria-pressed="${ids.includes(l.id)}" data-cmp="${l.id}">${l.el}</button>`).join('')}</div>
       <label class="sm mut" for="cu">Ενότητα</label><select id="cu">${[0, 1, 2].map(q => `<optgroup label="${q + 1}. ${STAGES[q].t}">${STAGES[q].U.map((x, i) => `<option value="${q * 100 + i}" ${q * 100 + i === u ? 'selected' : ''}>${x.t}</option>`).join('')}</optgroup>`).join('')}</select>
       ${ids.length ? `<div class="scroll"><table><thead><tr><th>Ελληνικά</th>${ids.map(i => `<th>${LANGS[i].el}</th>`).join('')}</tr></thead><tbody>${Gr(u).map((e, n) => `<tr><td>${esc(e)}</td>${ids.map(i => { const o = item(u, n, i); return `<td><button data-say="${esc(o.t)}" data-id="${i}">${tl(o, i)}</button></td>`; }).join('')}</tr>`).join('')}</tbody></table></div><p class="mut sm" style="margin-top:10px">Πατήστε μια λέξη για να την ακούσετε.</p>` : '<p style="margin-top:16px">Διαλέξτε τουλάχιστον μία γλώσσα.</p>'}`;
   },
@@ -230,7 +233,7 @@ const PAGES = {
       <div class="set"><label for="path"><b>Γιατί μαθαίνετε;</b> Αλλάζει τη σειρά στο πρώτο στάδιο.</label><select id="path" data-set="path">${Object.entries(PATHS).map(([k, v]) => `<option value="${k}" ${S.path === k ? 'selected' : ''}>${v[0]}</option>`).join('')}</select></div>
       <div class="set"><label for="pace"><b>Ρυθμός.</b> Κάθε μέρος θέλει περίπου 5 λεπτά.</label>${paceSel()}</div>
       <div class="set"><label for="rate"><b>Ταχύτητα φωνής</b></label><select id="rate" data-set="rate">${[[.7, 'Αργή'], [.9, 'Μέτρια'], [1, 'Φυσική']].map(([k, v]) => `<option value="${k}" ${S.rate == k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
-      <div class="set"><label class="chk"><input type="checkbox" data-chk="ro" ${S.ro ? 'checked' : ''}><span><b>Λατινική απόδοση</b> κάτω από κινεζικά, ιαπωνικά και ρωσικά. Κλείστε τη όταν νιώσετε έτοιμοι.</span></label></div>
+      <div class="set"><label class="chk"><input type="checkbox" data-chk="ro" ${S.ro ? 'checked' : ''}><span><b>Λατινική απόδοση</b> κάτω από κινεζικά, ιαπωνικά, ρωσικά, αραβικά, χίντι και βεγγαλικά. Κλείστε τη όταν νιώσετε έτοιμοι.</span></label></div>
       <div class="set"><label class="chk"><input type="checkbox" data-chk="mic" ${S.mic ? 'checked' : ''} ${SR ? '' : 'disabled'}><span><b>Εξάσκηση ομιλίας με μικρόφωνο.</b> ${SR ? 'Προσοχή: ο browser στέλνει τη φωνή σας στην υπηρεσία αναγνώρισης της εταιρείας του (π.χ. Google). Χρειάζεται internet.' : 'Δεν υποστηρίζεται από αυτόν τον browser.'}</span></label></div>
       <div class="set"><b>Φωνές σε αυτή τη συσκευή</b><p class="sm">${Object.values(LANGS).map(l => { const v = voiceFor(l.id); return `${l.el}: ${v ? (l.id === 'gsw' ? 'κατά προσέγγιση, με γερμανική φωνή' : v.localService ? 'υπάρχει, και χωρίς internet' : 'υπάρχει, θέλει internet') : '<b>δεν υπάρχει</b>'}`; }).join('<br>')}</p><p class="mut sm">Για όλες τις φωνές ανοίξτε την εφαρμογή στον Microsoft Edge. Αλλιώς προσθέστε φωνές από τα Windows (Ρυθμίσεις, Ώρα και γλώσσα, Ομιλία) ή στο κινητό από τις ρυθμίσεις μετατροπής κειμένου σε ομιλία.</p></div>
       <div class="set"><b>Αντίγραφο προόδου</b><p class="mut sm">Η πρόοδος μένει μόνο σε αυτή τη συσκευή. Με το αρχείο τη μεταφέρετε σε άλλη.</p><div class="row"><button class="btn g" data-exp>Αποθήκευση σε αρχείο</button><button class="btn g" data-imp>Φόρτωση από αρχείο</button><input type="file" id="imp" accept=".json,application/json" hidden></div></div>
@@ -249,7 +252,7 @@ const kata = c => String.fromCharCode(c.charCodeAt(0) + 96);
 const AZ = 'а α|б μπ|в β|г γκ|д ντ|е γιε|ё γιο|ж παχύ ζ|з ζ|и ι|й γι (σύντομο)|к κ|л λ|м μ|н ν|о ο|п π|р ρ|с σ|т τ|у ου|ф φ|х χ|ц τσ|ч παχύ τσ|ш παχύ σ|щ μακρύ παχύ σ|ъ χωρίζει|ы βαθύ ι|ь μαλακώνει|э ε|ю γιου|я για'.split('|').map(x => [x[0], x.slice(2)]);
 
 /* ---------- ασκήσεις ---------- */
-const words = s => { if (S.lang === 'zh' || S.lang === 'ja') { const c = s.replace(/[。、,!?!?.\s]/g, ''); return window.Intl && Intl.Segmenter ? [...new Intl.Segmenter(S.lang, { granularity: 'word' }).segment(c)].map(x => x.segment) : [...c]; } return s.replace(/[.,!?¿¡]/g, '').split(/\s+/).filter(Boolean); };
+const words = s => { if (S.lang === 'zh' || S.lang === 'ja') { const c = s.replace(/[。、,!?!?.\s]/g, ''); return window.Intl && Intl.Segmenter ? [...new Intl.Segmenter(S.lang, { granularity: 'word' }).segment(c)].map(x => x.segment) : [...c]; } return s.replace(/[.,!?¿¡؟،।:]/g, '').split(/\s+/).filter(Boolean); };
 function others(k, side) {
   const [u, n] = k; const val = (a, b) => side === 'el' ? Gr(a)[b] : item(a, b).t;
   const me = [norm(Gr(u)[n]), norm(item(u, n).t)], used = new Set([norm(val(u, n))]), len = val(u, n).length, out = [];
@@ -267,7 +270,7 @@ function clozeOf(k) {
   for (const a of [k[0], ...shuf(unitsIn(stg(k[0])).filter(x => x !== k[0]))]) { for (const x of shuf(Gr(a).flatMap((_, b) => blankable(words(item(a, b).t))))) { if (!used.has(norm(x))) { used.add(norm(x)); pool.push(x); } } if (pool.length > 12) break; }
   const o = pool.sort((a, b) => Math.abs(a.length - w.length) - Math.abs(b.length - w.length)).slice(0, 3); return o.length === 3 ? { k: 'cloze', i: k, w, o: shuf([w, ...o]) } : null;
 }
-const hard = (k, n = 0) => { if (S.lang === 'en') return { k: 'gap', i: k }; const c = words(item(...k).t).length; if (c < 3) return { k: 'type', i: k }; return (stg(k[0]) && (n % 2 || c > 9) && clozeOf(k)) || { k: 'build', i: k }; };
+const hard = (k, n = 0) => { if (stg(k[0]) === 3) return { k: 'gap', i: k }; const c = words(item(...k).t).length; if (c < 3) return { k: 'type', i: k }; return (stg(k[0]) && (n % 2 || c > 9) && clozeOf(k)) || { k: 'build', i: k }; };
 const cap = x => x.charAt(0).toUpperCase() + x.slice(1);
 function start(spec) {
   const [m, a, b] = spec.split('/'); let q = [], title = '';
@@ -276,7 +279,7 @@ function start(spec) {
   if (m === 'exam') { const e = EXAM[a]; title = e.t; q = shuf(e.q).slice(0, 10).map(r => a === 'mcc' ? { k: 'raw', txt: 1, q: r[0], a: r[1], o: shuf(r.slice(1)), sol: r[0].replace('___', r[1]) } : { k: 'x', type: a, q: r[0], as: r[1].split('/'), key: r[2], src: r[3], sol: cap(r[0].replace('___', r[1].split('/')[0])) }); }
   if (m === 'text') { const T = TEXTS[a]; title = T.t; q = T.q.map(r => ({ k: 'raw', txt: 1, el: 1, q: r[0], a: r[1], o: shuf(r.slice(1)), sol: r[1] })); }
   if (m === 'review' || m === 'extra') { const ks = m === 'review' ? due() : Object.keys(P().srs); title = m === 'review' ? 'Επανάληψη' : 'Έξτρα εξάσκηση'; q = shuf(ks).slice(0, 25).map(k => ({ k: 'card', i: k.split('-').map(Number) })); }
-  if (m === 'chars') { const src = a === 'z' ? L().chars.map(c => [c[0], c[2] + ' (' + c[1] + ')']) : a === 'r' ? AZ : KANA.flat().filter(Boolean).map(c => [a === 'k' ? kata(c[0]) : c[0], c[1]]); title = 'Εξάσκηση γραφής'; q = shuf(src).slice(0, 12).map(c => ({ k: 'raw', q: c[0], a: c[1], o: shuf([c[1], ...shuf(src.filter(x => x[1] !== c[1])).slice(0, 3).map(x => x[1])]) })); }
+  if (m === 'chars') { const src = a === 'z' ? L().chars.map(c => [c[0], c[2] + ' (' + c[1] + ')']) : a === 'r' ? AZ : a === 'x' ? L().chars : KANA.flat().filter(Boolean).map(c => [a === 'k' ? kata(c[0]) : c[0], c[1]]); title = 'Εξάσκηση γραφής'; q = shuf(src).slice(0, 12).map(c => ({ k: 'raw', q: c[0], a: c[1], o: shuf([c[1], ...shuf(src.filter(x => x[1] !== c[1])).slice(0, 3).map(x => x[1])]) })); }
   if (!q.length) return;
   ses = { spec, m, a, b, title, q, p: 0, ok: 0, ans: 0, bad: {}, total: q.length };
   document.body.classList.add('focus'); step();
@@ -293,7 +296,7 @@ function step() {
   const s = cur = ses.q[ses.p]; s.done = false;
   if (s.k === 'raw' && s.txt) { shell(`<p class="mut">${s.el ? 'Σύμφωνα με το κείμενο' : 'Ποια λέξη ταιριάζει;'}</p><div class="word mid">${blank(s.q)}</div><div class="opts">${s.o.map((o, n) => `<button class="opt" data-pick="${n}">${esc(o)}</button>`).join('')}</div>`); return; }
   if (s.k === 'x') { shell(`${s.src ? `<p class="mut">Ξαναγράψτε το με 3 έως 8 λέξεις, μαζί με τη λέξη κλειδί.</p><div class="word mid">${esc(s.src)}</div>` : `<p class="mut">${s.type === 'wf' ? 'Σχηματίστε τη λέξη που λείπει.' : 'Μία λέξη στο κενό.'}</p>`}${s.key ? `<div><b class="key">${s.key}</b></div>` : ''}<div class="word mid">${blank(s.q)}</div>${inputHtml}`, checkFoot); $('#ty').focus(); return; }
-  if (s.k === 'raw') { shell(`<p class="mut">Ποιος ήχος ή ποια σημασία;</p><div class="word" style="font-size:88px;text-align:center" lang="${htmlLang(S.lang)}">${s.q}</div><div class="opts">${s.o.map((o, n) => `<button class="opt" data-pick="${n}">${o}</button>`).join('')}</div>`); return; }
+  if (s.k === 'raw') { shell(`<p class="mut">Ποιος ήχος ή ποια σημασία;</p><div class="word" style="font-size:88px;text-align:center" ${la(S.lang)}>${s.q}</div><div class="opts">${s.o.map((o, n) => `<button class="opt" data-pick="${n}">${o}</button>`).join('')}</div>`); return; }
   const o = item(...s.i), el = Gr(s.i[0])[s.i[1]];
   if (s.k === 'intro') { shell(`<p class="mut">Νέο. Ακούστε το και πείτε το δυνατά.</p><div class="word">${tl(o, 0, true)}</div><p style="font-size:22px">${esc(el)}</p>${exs(o)}<div class="row">${say(o.t, 0, 'big')}<button class="btn g" data-slow="${esc(o.t)}">Πιο αργά</button>${micBtn(o.t)}</div>`, '<button class="btn" data-next>Συνέχεια</button>'); if (canHear()) speak(o.t); return; }
   if (s.k === 'card') { shell(`<p class="mut">Πείτε το ${s.i ? 'στα ' + inLang() : ''} πριν το δείτε.</p><div class="word" style="font-family:var(--book)">${esc(el)}</div><div id="rev"></div>`, '<button class="btn" data-reveal>Δείτε την απάντηση</button>'); return; }
@@ -303,7 +306,7 @@ function step() {
     shell(head + `<div class="opts">${s.o.map((c, n) => `<button class="opt" data-pick="${n}">${side === 'el' ? esc(Gr(c[0])[c[1]]) : tl(item(...c))}</button>`).join('')}</div>`);
     if (s.k !== 'rev' && canHear()) speak(o.t); return;
   }
-  if (s.k === 'cloze') { shell(`<p class="mut">Ποια λέξη λείπει;</p><p style="font-size:19px">${esc(el)}</p><div class="word mid tl" lang="${htmlLang(S.lang)}">${blank(o.t.replace(s.w, '___'))}</div><div class="opts">${s.o.map((w, n) => `<button class="opt tl" lang="${htmlLang(S.lang)}" data-pick="${n}">${esc(w)}</button>`).join('')}</div>`); return; }
+  if (s.k === 'cloze') { shell(`<p class="mut">Ποια λέξη λείπει;</p><p style="font-size:19px">${esc(el)}</p><div class="word mid tl" ${la(S.lang)}>${blank(o.t.replace(s.w, '___'))}</div><div class="opts">${s.o.map((w, n) => `<button class="opt tl" ${la(S.lang)} data-pick="${n}">${esc(w)}</button>`).join('')}</div>`); return; }
   if (s.k === 'gap') { shell(`<p class="mut">Συμπληρώστε το κενό. Αρχίζει από «${esc(o.g[0].toLowerCase())}», ${o.g.split(' ').length === 1 ? 'μία λέξη' : o.g.split(' ').length + ' λέξεις'}.</p><p style="font-size:21px">${esc(el)}</p><div class="word mid">${esc(o.x).replace(/\{.+?\}/g, '<span class="gapline">&nbsp;</span>')}</div>${inputHtml}`, checkFoot); $('#ty').focus(); return; }
   if (s.k === 'build') {
     s.w = words(o.t); const have = new Set(s.w.map(norm)); const ex = shuf(Gr(s.i[0]).flatMap((_, n) => words(item(s.i[0], n).t)).filter(w => !have.has(norm(w)))).slice(0, 2); s.t = shuf([...s.w, ...ex]); s.sel = [];
@@ -314,9 +317,9 @@ function step() {
   $('#ty').focus();
 }
 function tiles() {
-  const s = cur, lg = htmlLang(S.lang);
-  $('#ans').innerHTML = s.sel.map((n, x) => `<button class="tile tl" lang="${lg}" data-un="${x}">${esc(s.t[n])}</button>`).join('');
-  $('#pool').innerHTML = s.t.map((w, n) => `<button class="tile tl" lang="${lg}" data-add="${n}" ${s.sel.includes(n) ? 'disabled' : ''}>${esc(w)}</button>`).join('');
+  const s = cur, lg = la(S.lang); $('#ans').dir = $('#pool').dir = L().rtl ? 'rtl' : 'ltr';
+  $('#ans').innerHTML = s.sel.map((n, x) => `<button class="tile tl" ${lg} data-un="${x}">${esc(s.t[n])}</button>`).join('');
+  $('#pool').innerHTML = s.t.map((w, n) => `<button class="tile tl" ${lg} data-add="${n}" ${s.sel.includes(n) ? 'disabled' : ''}>${esc(w)}</button>`).join('');
   $('[data-check]').disabled = !s.sel.length;
 }
 function result(ok, note) {
@@ -381,7 +384,7 @@ document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
   if ('say' in d) return speak(d.say, d.id); if ('slow' in d) return speak(d.slow, S.lang, true); if ('mic' in d) return listenTo(d.mic, b);
   if (d.go) return go(d.go); if (d.ses) return start(d.ses);
-  if (d.lang) { S.lang = d.lang; const p = P(); save(); return go(p.from == null && !Object.keys(p.parts).length && S.lang !== 'en' ? 'start' : 'home'); }
+  if (d.lang) { S.lang = d.lang; const p = P(); save(); return go(p.from == null && !Object.keys(p.parts).length ? 'start' : 'home'); }
   if (d.from) { P().from = +d.from; save(); return go('home'); }
   if ('accept' in d) { ses.ok++; ses.q.pop(); ses.miss = 0; ses.p++; return step(); }
   if ('quit' in d) return render();
@@ -404,7 +407,7 @@ document.addEventListener('change', e => {
   if (t.id === 'cu') return go('compare/' + t.value);
   if (t.dataset.set) { S[t.dataset.set] = t.dataset.set === 'path' ? t.value : +t.value; save(); toast('Αποθηκεύτηκε.'); }
   if (t.dataset.chk) { S[t.dataset.chk] = t.checked; save(); }
-  if (t.id === 'imp' && t.files[0]) t.files[0].text().then(x => { const o = JSON.parse(x); const obj = v => v && typeof v === 'object' && !Array.isArray(v); if (!obj(o) || !obj(o.P) || !obj(o.days) || !LANGS[o.lang] || !Array.isArray(o.cmp) || !PATHS[o.path] || !((o.pace || 4) > 0) || !(o.rate > 0) || !Object.values(o.P).every(p => obj(p) && obj(p.parts) && obj(p.tests) && obj(p.srs))) throw 0; if (!confirm('Η πρόοδος αυτής της συσκευής θα αντικατασταθεί από το αρχείο. Συνέχεια;')) return; S = Object.assign(DEF(), o); save(); render(); toast('Η πρόοδος φορτώθηκε.'); }).catch(() => toast('Το αρχείο δεν είναι αντίγραφο προόδου αυτής της εφαρμογής.')).finally(() => { t.value = ''; });
+  if (t.id === 'imp' && t.files[0]) t.files[0].text().then(x => { const o = JSON.parse(x); const obj = v => v && typeof v === 'object' && !Array.isArray(v); if (!obj(o) || !obj(o.P) || !obj(o.days) || !LANGS[o.lang] || !Array.isArray(o.cmp) || !PATHS[o.path] || !((o.pace || 4) > 0) || !(o.rate > 0) || !Object.values(o.P).every(p => obj(p) && obj(p.parts) && obj(p.tests) && obj(p.srs))) throw 0; if (!confirm('Η πρόοδος αυτής της συσκευής θα αντικατασταθεί από το αρχείο. Συνέχεια;')) return; S = Object.assign(DEF(), o); fixEn(); save(); render(); toast('Η πρόοδος φορτώθηκε.'); }).catch(() => toast('Το αρχείο δεν είναι αντίγραφο προόδου αυτής της εφαρμογής.')).finally(() => { t.value = ''; });
 });
 document.addEventListener('keydown', e => {
   if (!ses || ses.end || !cur || e.ctrlKey || e.altKey || e.metaKey) return;
